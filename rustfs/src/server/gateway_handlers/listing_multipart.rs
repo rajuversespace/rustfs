@@ -32,7 +32,7 @@ use crate::bucket_engine::dispatch::bound_bucket;
 use crate::runtime_sources::{AppContext, ServerContextSlot};
 use crate::storage_api::server::http::access::access_owned::listing_multipart::{
     CreateMultipartAuthorization, authorize_abort_multipart_upload, authorize_bucket_listing, authorize_create_multipart_upload,
-    authorize_list_multipart_uploads, authorize_list_objects_v2, authorize_list_parts,
+    authorize_get_part, authorize_list_multipart_uploads, authorize_list_objects_v2, authorize_list_parts,
 };
 use futures::future::BoxFuture;
 use rustfs_gateway::{Req, Resp, dto};
@@ -42,6 +42,8 @@ use rustfs_s3_types::{S3Result, s3_error};
 use std::sync::Arc;
 
 #[cfg(test)]
+mod get_part_tests;
+#[cfg(test)]
 mod list_parts_tests;
 
 pub(super) const ROWS: &[OpRow] = &[
@@ -50,6 +52,7 @@ pub(super) const ROWS: &[OpRow] = &[
     row::<dto::ListObjectVersions>(),
     row::<dto::ListMultipartUploads>(),
     row::<dto::ListParts>(),
+    row::<dto::GetPart>(),
     row::<dto::CreateMultipartUpload>(),
     row::<dto::AbortMultipartUpload>(),
 ];
@@ -187,6 +190,37 @@ impl Served for dto::ListParts {
             Ok(Resp::new(list_parts_output(page)?))
         })
     }
+}
+
+impl Served for dto::GetPart {
+    const METRIC: S3Operation = S3Operation::GetPart;
+
+    fn authorize<'a>(envelope: &'a mut RequestEnvelope, request: &'a Req<Self>) -> BoxFuture<'a, S3Result<()>> {
+        Box::pin(async move {
+            let server_ctx = server_context(envelope)?;
+            let input = request.input();
+            authorize_get_part(&server_ctx, envelope, input.bucket.as_str(), input.key.as_str()).await
+        })
+    }
+
+    fn execute(
+        context: Option<Arc<AppContext>>,
+        envelope: RequestEnvelope,
+        request: Req<Self>,
+    ) -> BoxFuture<'static, S3Result<Resp<Self>>> {
+        Box::pin(async move {
+            let output = DefaultMultipartUsecase::with_context(context)
+                .execute_get_part(envelope, request.into_input())
+                .await?;
+            let status = get_part_status(&output);
+            Ok(Resp::with_status(output, status))
+        })
+    }
+}
+
+/// A ranged part read is a partial answer.
+fn get_part_status(output: &dto::GetPartOutput) -> u16 {
+    if output.content_range.is_some() { 206 } else { 200 }
 }
 
 fn list_parts_output(page: ListPartsInfo) -> S3Result<dto::ListPartsOutput> {

@@ -132,6 +132,45 @@ fn authorize_list_parts_erased<'a>(
     })
 }
 
+/// The actions GetPart needs on the object; every one of them must allow.
+pub(crate) const GET_PART_ACTIONS: [S3Action; 3] = [
+    S3Action::GetObjectAction,
+    S3Action::GetIncompleteUploadAction,
+    S3Action::GetObjectVersionAction,
+];
+
+/// Checks every [`GET_PART_ACTIONS`] action on the object and hands its bucket generation to the
+/// use case.
+///
+/// # Errors
+///
+/// `InternalError` when the access phase installed no `ReqInfo`; otherwise the first refusal of
+/// the policy decision, or the generation read's error after every action allowed.
+pub(crate) fn authorize_get_part<'a, R: AuthorizationRequest + ?Sized>(
+    server_ctx: &'a ServerContextSlot,
+    req: &'a mut R,
+    bucket: &'a str,
+    key: &'a str,
+) -> BoxFuture<'a, S3Result<()>> {
+    authorize_get_part_erased(server_ctx, req.as_dyn_mut(), bucket, key)
+}
+
+fn authorize_get_part_erased<'a>(
+    server_ctx: &'a ServerContextSlot,
+    req: &'a mut dyn AuthorizationRequest,
+    bucket: &'a str,
+    key: &'a str,
+) -> BoxFuture<'a, S3Result<()>> {
+    Box::pin(async move {
+        let bucket_generation = load_bucket_generation(server_ctx, req, bucket).await;
+        for action in GET_PART_ACTIONS {
+            authorize_object_request(req, bucket, key, None, Action::S3Action(action)).await?;
+        }
+        req.install_bucket_generation(bucket_generation?);
+        Ok(())
+    })
+}
+
 /// Authorizes Abort on the object and installs the bucket generation captured before the decision.
 pub(crate) fn authorize_abort_multipart_upload<'a, R: AuthorizationRequest + ?Sized>(
     server_ctx: &'a ServerContextSlot,

@@ -124,6 +124,7 @@ pub(crate) use abort::{AbortMultipartUploadTarget, reject_abort_capabilities};
 mod complete;
 mod create;
 mod create_values;
+mod get_part;
 pub(crate) use create_values::{CreateMultipartUploadFields, CreateMultipartUploadResult};
 mod list;
 pub(crate) use list::ListPartsInfo;

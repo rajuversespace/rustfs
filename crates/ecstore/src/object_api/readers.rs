@@ -503,6 +503,19 @@ pub struct GetObjectReader {
     pub body_source: GetObjectBodySource,
 }
 
+/// The stored bytes of one part of a multipart upload still in progress (S3 GetPart).
+///
+/// `stream` yields exactly `length` bytes starting `offset` bytes into the part, and fails
+/// instead of ending early when the read cannot complete. The upload and the part stay
+/// read-locked until the last byte is handed to the stream or the stream is dropped, so an abort,
+/// a completion or a re-upload of the same part cannot replace the bytes mid-read.
+pub struct GetObjectPartReader {
+    pub stream: Box<dyn AsyncRead + Unpin + Send + Sync>,
+    pub part: crate::storage_api_contracts::multipart::PartInfo,
+    pub offset: usize,
+    pub length: i64,
+}
+
 impl GetObjectReader {
     pub(crate) fn condition_stopped(object_info: ObjectInfo) -> Self {
         Self {

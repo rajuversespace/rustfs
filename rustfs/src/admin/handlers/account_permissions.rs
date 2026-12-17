@@ -383,6 +383,7 @@ fn s3_object_target(action: S3Action) -> bool {
             | S3Action::GetObjectAction
             | S3Action::GetObjectAclAction
             | S3Action::GetObjectAttributesAction
+            | S3Action::GetIncompleteUploadAction
             | S3Action::ListMultipartUploadPartsAction
             | S3Action::PutObjectAction
             | S3Action::PutObjectAclAction

@@ -161,10 +161,19 @@ impl GetObjectBody {
         S: Stream<Item = Result<Bytes, E>> + Send + 'static,
         E: Into<Box<dyn std::error::Error + Send + Sync>>,
     {
-        Self::Stream(Box::pin(GetPayload {
-            stream: Box::pin(stream),
-        }))
+        Self::Stream(push_payload(stream))
     }
+}
+
+/// A push-model body over a fallible byte stream that does not declare its length.
+pub(crate) fn push_payload<S, E>(stream: S) -> BoxPayloadStream
+where
+    S: Stream<Item = Result<Bytes, E>> + Send + 'static,
+    E: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
+    Box::pin(GetPayload {
+        stream: Box::pin(stream),
+    })
 }
 
 struct GetPayload<S> {

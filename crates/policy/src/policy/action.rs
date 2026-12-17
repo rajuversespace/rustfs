@@ -397,6 +397,9 @@ pub enum S3Action {
     GetObjectAclAction,
     #[strum(serialize = "s3:GetObjectAttributes")]
     GetObjectAttributesAction,
+    /// Reads the bytes of a part of a multipart upload that is still in progress (GetPart).
+    #[strum(serialize = "s3:GetIncompleteUpload")]
+    GetIncompleteUploadAction,
     #[strum(serialize = "s3:HeadBucket")]
     HeadBucketAction,
     #[strum(serialize = "s3:ListAllMyBuckets")]

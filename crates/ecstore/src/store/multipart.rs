@@ -954,6 +954,49 @@ impl ECStore {
         Err(StorageError::InvalidUploadID(bucket.to_owned(), object.to_owned(), upload_id.to_owned()))
     }
 
+    /// Streams the stored bytes of one part of an in-progress upload, or `range` of them.
+    ///
+    /// This does not check that the upload belongs to `bucket` and `object`; resolve the upload
+    /// id against its recorded owner first. The bucket lifecycle guard covers the lookup only;
+    /// the returned stream keeps the upload and the part read-locked until it is dropped.
+    ///
+    /// # Errors
+    /// `InvalidUploadID` when no pool holds the upload; otherwise the selected set's errors:
+    /// `InvalidPart` for a part never uploaded, `InvalidRangeSpec` for an unsatisfiable range,
+    /// `NotImplemented` for a compressed or encrypted upload, and lock, quorum and I/O errors.
+    pub async fn get_object_part(
+        &self,
+        bucket: &str,
+        object: &str,
+        upload_id: &str,
+        part_number: usize,
+        range: Option<crate::storage_api_contracts::range::HTTPRangeSpec>,
+        opts: &ObjectOptions,
+    ) -> Result<crate::object_api::GetObjectPartReader> {
+        check_list_parts_args(bucket, object, upload_id)?;
+        let encoded_object = encode_dir_object_ref(object);
+        let object = encoded_object.as_ref();
+        let (opts, _bucket_lifecycle_guard) = self.guard_multipart_bucket_incarnation(bucket, opts).await?;
+        if self.single_pool() {
+            return self.pools[0]
+                .get_disks_by_key(object)
+                .get_object_part(bucket, object, upload_id, part_number, range, &opts)
+                .await;
+        }
+
+        for pool_idx in self.existing_multipart_pool_order().await {
+            match self.pools[pool_idx]
+                .get_disks_by_key(object)
+                .get_object_part(bucket, object, upload_id, part_number, range.clone(), &opts)
+                .await
+            {
+                Err(err) if is_err_invalid_upload_id(&err) => continue,
+                result => return result,
+            }
+        }
+        Err(StorageError::InvalidUploadID(bucket.to_owned(), object.to_owned(), upload_id.to_owned()))
+    }
+
     /// Observe an upload's original namespace without recovering or acknowledging it.
     ///
     /// Only ordinary active metadata is returned for application preflight. This

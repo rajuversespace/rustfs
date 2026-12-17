@@ -220,7 +220,7 @@ pub(crate) use delete_batch_types::*;
 mod extract;
 mod get;
 mod get_response;
-pub(crate) use get_response::{GetObjectBody, GetObjectFields, GetObjectOutputFacts};
+pub(crate) use get_response::{GetObjectBody, GetObjectFields, GetObjectOutputFacts, push_payload};
 mod head;
 pub(crate) use head::ResponseEtag;
 pub(crate) use head::{HeadObjectFields, HeadObjectOutputFacts};

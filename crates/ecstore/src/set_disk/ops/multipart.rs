@@ -7868,6 +7868,9 @@ pub fn multipart_object_checksum_record(
     Ok(checksum.to_bytes(combined))
 }
 
+#[path = "multipart_get_part.rs"]
+mod get_part;
+
 #[cfg(test)]
 #[path = "multipart_tests.rs"]
 mod tests;

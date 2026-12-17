@@ -7790,14 +7790,14 @@ impl<R: AsyncRead + Unpin> AsyncRead for TransitionUploadReader<R> {
     }
 }
 
-struct LegacyDuplexProducerReader<R> {
+pub(super) struct LegacyDuplexProducerReader<R> {
     inner: Option<R>,
     terminal: Option<tokio::sync::oneshot::Receiver<Result<()>>>,
     inner_eof: bool,
 }
 
 impl<R> LegacyDuplexProducerReader<R> {
-    fn new(inner: R, terminal: tokio::sync::oneshot::Receiver<Result<()>>) -> Self {
+    pub(super) fn new(inner: R, terminal: tokio::sync::oneshot::Receiver<Result<()>>) -> Self {
         Self {
             inner: Some(inner),
             terminal: Some(terminal),

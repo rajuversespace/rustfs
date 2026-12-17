@@ -93,6 +93,7 @@ pub enum S3Operation {
     PostObject,
     DeleteBucketNotificationConfiguration,
     DeleteBucketLogging,
+    GetPart,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,7 +137,7 @@ impl EventMapping {
 }
 
 impl S3Operation {
-    pub const ALL: [Self; 76] = [
+    pub const ALL: [Self; 77] = [
         Self::AbortMultipartUpload,
         Self::CompleteMultipartUpload,
         Self::CopyObject,
@@ -213,6 +214,7 @@ impl S3Operation {
         Self::PostObject,
         Self::DeleteBucketNotificationConfiguration,
         Self::DeleteBucketLogging,
+        Self::GetPart,
     ];
 
     #[inline]
@@ -287,6 +289,7 @@ impl S3Operation {
             Self::PostObject => "s3:PostObject",
             Self::DeleteBucketNotificationConfiguration => "s3:DeleteBucketNotificationConfiguration",
             Self::DeleteBucketLogging => "s3:DeleteBucketLogging",
+            Self::GetPart => "s3:GetPart",
             Self::PutObject => "s3:PutObject",
             Self::PutObjectAcl => "s3:PutObjectAcl",
             Self::PutObjectLegalHold => "s3:PutObjectLegalHold",
@@ -355,6 +358,7 @@ impl S3Operation {
             | Self::GetObjectLockConfiguration
             | Self::GetObjectTagging
             | Self::GetObjectTorrent
+            | Self::GetPart
             | Self::GetPublicAccessBlock
             | Self::HeadBucket
             | Self::ListBuckets
@@ -564,6 +568,8 @@ mod tests {
             assert!(labels.insert(op.as_str()), "repeated metric label for {op:?}");
         }
         assert_eq!(S3Operation::UploadPartCopy.metric_index(), 65);
+        assert_eq!(S3Operation::GetPart.metric_index(), 76);
+        assert_eq!(S3Operation::GetPart.as_str(), "s3:GetPart");
     }
 
     #[test]
@@ -574,6 +580,7 @@ mod tests {
             S3Operation::GetBucketAcl,
             S3Operation::GetBucketRequestPayment,
             S3Operation::GetBucketWebsite,
+            S3Operation::GetPart,
             S3Operation::ListObjectsV2,
             S3Operation::PutBucketAccelerateConfiguration,
             S3Operation::PutBucketNotificationConfiguration,

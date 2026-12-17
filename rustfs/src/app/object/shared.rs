@@ -321,7 +321,7 @@ pub(super) fn decoded_content_length_from_headers(headers: &HeaderMap) -> S3Resu
 
 /// Converts a native range to storage's signed range representation.
 /// Zero suffixes are unsatisfiable; suffixes larger than `i64::MAX` cover the whole object.
-pub(super) fn byte_range_to_http_range_spec(range: rustfs_gateway_types::ByteRange) -> rustfs_s3_types::S3Result<HTTPRangeSpec> {
+pub(crate) fn byte_range_to_http_range_spec(range: rustfs_gateway_types::ByteRange) -> rustfs_s3_types::S3Result<HTTPRangeSpec> {
     use rustfs_gateway_types::ByteRange;
     let (start, end, suffix) = match range {
         ByteRange::FromTo { first, last } => (first, Some(last), false),

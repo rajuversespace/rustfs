@@ -38,6 +38,7 @@ use crate::server::gateway_handlers::{
 use crate::server::gateway_stack::{AuthorizedReadProof, EarlyAuthHandoff, EarlyEnvelopeParts, OwnedKeystoneIdentity};
 use crate::shared_types::{NativeTlsTransport, RemoteAddr};
 use crate::storage_api::server::http::access::access_owned::bucket_core::authorize_delete_bucket;
+use crate::storage_api::server::http::access::access_owned::listing_multipart::GET_PART_ACTIONS;
 use crate::storage_api::server::http::access::access_owned::object_commit::{has_non_empty_request_tags, write_tagging_action};
 use crate::storage_api::server::http::access::access_owned::object_misc::{
     authorize_select_object_content, decide_delete_object,
@@ -510,6 +511,14 @@ fn evaluate<'a>(
             arm(route, action);
             authorize_object_request(route, bucket, key, None, action).await
         }),
+        Eval::GetPart => Box::pin(async move {
+            for action in GET_PART_ACTIONS {
+                let action = Action::S3Action(action);
+                arm(route, action);
+                authorize_object_request(route, bucket, key, None, action).await?;
+            }
+            Ok(())
+        }),
     }
 }
 
@@ -865,6 +874,7 @@ enum Eval {
     AbortMultipartUpload,
     UploadPart,
     ListParts,
+    GetPart,
 }
 
 impl Eval {
@@ -885,6 +895,7 @@ impl Eval {
                 | Self::AbortMultipartUpload
                 | Self::UploadPart
                 | Self::ListParts
+                | Self::GetPart
         )
     }
 
@@ -989,6 +1000,7 @@ fn authorization_row(operation: &str) -> Option<Row> {
         dto::AbortMultipartUpload::NAME => Row::Full(Eval::AbortMultipartUpload),
         dto::UploadPart::NAME => Row::Full(Eval::UploadPart),
         dto::ListParts::NAME => Row::Full(Eval::ListParts),
+        dto::GetPart::NAME => Row::Full(Eval::GetPart),
         _ => return None,
     })
 }
@@ -1372,6 +1384,85 @@ mod tests {
                 let mut non_repl = HeaderMap::new();
                 non_repl.insert("x-amz-tagging", HeaderValue::from_static("env=replica"));
                 assert_eq!(eval_route(eval, method, non_repl).await, Decision::Deny);
+            }
+        });
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn get_part_requires_every_one_of_its_three_actions() {
+        use crate::storage_api::server::http::access::access_owned::listing_multipart::authorize_get_part;
+        use crate::storage_api::server::http::access::test_support::{
+            BucketOperations as _, MakeBucketOptions, get_bucket_metadata, set_bucket_metadata,
+        };
+
+        crate::app::gating_test_env::run_large_stack_test("early-gate-get-part", || async {
+            let store = crate::app::gating_test_env::shared_gating_ecstore().await;
+            let server = ServerContextSlot::new();
+            assert!(server.install(crate::app::gating_test_env::shared_gating_ambient().await));
+            let bucket = format!("early-gate-get-part-{}", uuid::Uuid::new_v4().simple());
+            store.make_bucket(&bucket, &MakeBucketOptions::default()).await.unwrap();
+
+            let grant = |actions: &[&str]| {
+                let bucket = bucket.clone();
+                let actions: Vec<String> = actions.iter().map(|action| (*action).to_owned()).collect();
+                async move {
+                    let policy = serde_json::json!({"Version": "2012-10-17", "Statement": [{
+                        "Effect": "Allow",
+                        "Principal": {"AWS": "*"},
+                        "Action": actions,
+                        "Resource": format!("arn:aws:s3:::{bucket}/*"),
+                    }]})
+                    .to_string();
+                    let mut metadata = (*get_bucket_metadata(&bucket).await.unwrap()).clone();
+                    metadata.policy_config = Some(serde_json::from_str(&policy).unwrap());
+                    metadata.policy_config_json = policy.into_bytes();
+                    set_bucket_metadata(bucket, metadata).await.unwrap();
+                }
+            };
+            let envelope = || {
+                let mut extensions = Extensions::new();
+                extensions.insert(Arc::clone(&server));
+                extensions.insert(ReqInfo::default());
+                RequestEnvelope::from_parts(
+                    RequestHead {
+                        method: Method::GET,
+                        uri: Uri::from_static("/"),
+                        headers: HeaderMap::new(),
+                        credentials: None,
+                        region: None,
+                        service: None,
+                    },
+                    extensions,
+                )
+            };
+            let decide = || async {
+                let mut early = envelope();
+                let mut route = RouteRequest {
+                    inner: &mut early,
+                    evaluate_table: true,
+                };
+                let gate = decision_of(evaluate(&mut route, Eval::GetPart, &bucket, "obj", None).await);
+                let mut hooked = envelope();
+                let hook = decision_of(authorize_get_part(&server, &mut hooked, &bucket, "obj").await);
+                assert_eq!(gate, hook, "the early gate and the handler hook decide alike");
+                gate
+            };
+
+            assert_eq!(
+                authorization_row(dto::GetPart::NAME).map(|row| matches!(row, Row::Full(Eval::GetPart))),
+                Some(true)
+            );
+            grant(&["s3:GetObject", "s3:GetIncompleteUpload", "s3:GetObjectVersion"]).await;
+            assert_eq!(decide().await, Decision::Allow);
+            // `s3:GetObjectVersion` also grants `s3:GetObject`, so only these two pairs lack a
+            // distinct action.
+            for pair in [
+                ["s3:GetObject", "s3:GetIncompleteUpload"],
+                ["s3:GetObject", "s3:GetObjectVersion"],
+            ] {
+                grant(&pair).await;
+                assert_eq!(decide().await, Decision::Deny, "{pair:?}");
             }
         });
     }

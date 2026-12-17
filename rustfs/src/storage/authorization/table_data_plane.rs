@@ -290,6 +290,7 @@ pub(crate) fn table_data_plane_admin_action(action: Action) -> Option<AdminActio
             | S3Action::BypassGovernanceRetentionAction
             | S3Action::AbortMultipartUploadAction
             | S3Action::ListMultipartUploadPartsAction
+            | S3Action::GetIncompleteUploadAction
             | S3Action::RestoreObjectAction
             | S3Action::ReplicateObjectAction
             | S3Action::ReplicateDeleteAction
